@@ -82,7 +82,7 @@ jobs:
       - name: Configurar
         run: |
           if [ "$RUNNER_OS" = "macOS" ]; then
-            cmake -S vst -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+            cmake -S vst -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13
           else
             cmake -S vst -B build -DCMAKE_BUILD_TYPE=Release
           fi
@@ -99,6 +99,8 @@ jobs:
           NAME="CrazyHead-VST-${{ steps.v.outputs.version }}-${{ env.PLAT }}.zip"
           if [ "$RUNNER_OS" = "macOS" ]; then
             # firma ad-hoc (sin certificado de Apple) para que Apple Silicon pueda cargarlo
+            # macOS mínimo de verdad en el binario: Intel ≤ 10.13 y Apple ≤ 11.0 (el usuario tiene un iMac Intel con macOS 12)
+            for f in pkg/*/*.component/Contents/MacOS/* pkg/*/*.vst3/Contents/MacOS/*; do [ -f "$f" ] || continue; for al in x86_64:10.13 arm64:11.0; do a=${al%%:*}; lim=${al#*:}; m=$(otool -arch $a -l "$f" | awk '/LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION/{c=1} c&&/^ *(minos|version) /{print $2; exit}'); echo "$f $a minos=$m"; [ -n "$m" ] && [ "$(printf "%s\n%s\n" "$m" "$lim" | sort -V | tail -1)" = "$lim" ] || { echo "::error::$f ($a) pide macOS $m"; exit 1; }; done; done
             find pkg -maxdepth 2 \( -name "*.vst3" -o -name "*.component" -o -name "*.app" \) -exec codesign --force --deep -s - {} \;
             (cd pkg && ditto -c -k --sequesterRsrc . "../out/$NAME")
           else

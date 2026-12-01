@@ -6,7 +6,7 @@
 class CrazyHeadProcessor : public juce::AudioProcessor
 {
 public:
-    static constexpr const char* kVersion = "1.1.0";   // igual que VERSION en CMakeLists.txt
+    static constexpr const char* kVersion = "1.1.1";   // igual que VERSION en CMakeLists.txt
     static constexpr double kMaxSeconds = 60.0;        // máximo de audio que se guarda en el proyecto del DAW
 
     CrazyHeadProcessor();

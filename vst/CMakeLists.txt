@@ -1,8 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
-project(CrazyHead VERSION 1.1.0 LANGUAGES C CXX)
+# macOS mínimo: tiene que ir ANTES de project() (si no, se usa la versión del SDK: hasta la 1.1.0/1.0.0 salía macOS 15
+# y en el iMac con macOS 12 Ableton decía «Este plug-in Audio Unit v2 no se pudo abrir»).
+set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "macOS mínimo")
+project(CrazyHead VERSION 1.1.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "macOS mínimo")
 
 # JUCE: usa una copia local (-DJUCE_DIR=/ruta/JUCE) o la descarga automáticamente
 set(JUCE_DIR "" CACHE PATH "Ruta a una copia local de JUCE")

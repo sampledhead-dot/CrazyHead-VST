@@ -1,6 +1,6 @@
 # CrazyHead VST — Hoja de proyecto
 
-Familia de apps de **Sampled Head**. **Versión actual:** 1.1.0 (01-12-2026) · **Repositorio:** https://github.com/sampledhead-dot/CrazyHead-VST
+Familia de apps de **Sampled Head**. **Versión actual:** 1.1.1 (01-12-2026) · **Repositorio:** https://github.com/sampledhead-dot/CrazyHead-VST
 
 ## Descripción
 Versión plugin (instrumento VST3 / AU / Standalone, JUCE 9.0.5) de **CrazyHead**, en versión básica y de **una sola pista**:
@@ -44,6 +44,7 @@ no liberarlos en el hilo de audio).
 - Registro: portal SH-apps (`app.js` → `vst` en la tarjeta de CrazyHead) y plataforma (`desktop/apps.json` → `plugins`).
 
 ## Historial
+- **1.1.1** (01-12-2026): en Mac no abría (Ableton: «Este plug-in Audio Unit v2 no se pudo abrir») con macOS 12: el binario pedía macOS 15 porque el mínimo (10.13) se ponía después de `project()`. Ahora va antes y CI comprueba `minos` ≤ 10.13.
 - **1.1.0** (01-12-2026): (1) aviso del usuario: en **Ableton Live (Mac)** no carga arrastrando, ni desde el Finder ni desde el
   navegador de Live. El código de JUCE 9.0.5 registra el arrastre en la vista del plugin (archivos, promesas y texto), así que
   no se ve el fallo sin la máquina: ahora **cada arrastre se apunta** en `Documentos/SampledHead/informes/CrazyHead-VST-arrastres.txt`
