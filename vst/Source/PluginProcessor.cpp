@@ -21,7 +21,7 @@ Layout CrazyHeadProcessor::createLayout()
     C ("grid", "Rejilla", { "1/4", "1/8", "1/16", "1/32" }, 2);
     I ("len", "Compases del patrón", 1, 4, 2); I ("bars", "Compases del loop", 1, 8, 2); I ("swing", "Swing", 50, 75, 50);
     I ("pinprob", "Prob. fijos", 0, 100, 100);
-    B ("paton", "Patrón", true); B ("mono", "Mono", true); B ("follow", "Seguir tempo", true);
+    B ("paton", "Patrón", true); B ("mono", "Mono", true); B ("follow", "Seguir tempo", false);   // 1.1.0: apagado = el loop suena con su tono original
     I ("tune", "Tono", -12, 12, 0); I ("fine", "Fino", -100, 100, 0);
     I ("vol", "Volumen", 0, 100, 80); I ("pan", "Pan", -100, 100, 0);
     // efectos

@@ -1,6 +1,6 @@
 # CrazyHead VST — Hoja de proyecto
 
-Familia de apps de **Sampled Head**. **Versión actual:** 1.0.1 (26-11-2026) · **Repositorio:** https://github.com/sampledhead-dot/CrazyHead-VST
+Familia de apps de **Sampled Head**. **Versión actual:** 1.1.0 (01-12-2026) · **Repositorio:** https://github.com/sampledhead-dot/CrazyHead-VST
 
 ## Descripción
 Versión plugin (instrumento VST3 / AU / Standalone, JUCE 9.0.5) de **CrazyHead**, en versión básica y de **una sola pista**:
@@ -44,6 +44,12 @@ no liberarlos en el hilo de audio).
 - Registro: portal SH-apps (`app.js` → `vst` en la tarjeta de CrazyHead) y plataforma (`desktop/apps.json` → `plugins`).
 
 ## Historial
+- **1.1.0** (01-12-2026): (1) aviso del usuario: en **Ableton Live (Mac)** no carga arrastrando, ni desde el Finder ni desde el
+  navegador de Live. El código de JUCE 9.0.5 registra el arrastre en la vista del plugin (archivos, promesas y texto), así que
+  no se ve el fallo sin la máquina: ahora **cada arrastre se apunta** en `Documentos/SampledHead/informes/CrazyHead-VST-arrastres.txt`
+  (si llega al plugin, con qué datos, y si se cargó o por qué no). El texto soltado se prueba línea a línea (rutas, `file://`, `~`).
+  Ojo: el portal ofrecía la 1.0.0 si fallaba la lista de versiones (en la 1.0.0 el error de carga no se veía). (2) **«Seguir tempo»
+  apagado por defecto** (también en el motor): el loop suena con su tono original; el patrón sigue el tempo del DAW igual.
 - **1.0.1** (26-11-2026): arreglo de la carga de audio (aviso del usuario en Ableton Live 12 / Windows: no cargaba ni desde el
   buscador ni arrastrando). El mensaje de error se borraba a los 33 ms (el temporizador repintaba el nombre vacío), así que el
   fallo era invisible; ahora el motivo se queda a la vista (formato no admitido, archivo inexistente, error de lectura…) y se

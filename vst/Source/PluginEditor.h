@@ -97,13 +97,14 @@ public:
     void resized() override;
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
     void filesDropped (const juce::StringArray&, int, int) override;
-    void fileDragEnter (const juce::StringArray&, int, int) override { dragOver = true; repaint(); }
+    void fileDragEnter (const juce::StringArray& f, int, int) override { dragOver = true; dragLog ("entra (archivos)", f.joinIntoString (" | ")); repaint(); }
     void fileDragExit (const juce::StringArray&) override { dragOver = false; repaint(); }
     // Algunos DAW (y navegadores de archivos) sueltan la ruta como texto o como URL file://
     bool isInterestedInTextDrag (const juce::String& t) override { return t.trim().isNotEmpty(); }
-    void textDragEnter (const juce::String&, int, int) override { dragOver = true; repaint(); }
+    void textDragEnter (const juce::String& t, int, int) override { dragOver = true; dragLog ("entra (texto)", t); repaint(); }
     void textDragExit (const juce::String&) override { dragOver = false; repaint(); }
     void textDropped (const juce::String&, int, int) override;
+    void dragLog (const juce::String& what, const juce::String& detail);   // 1.1.0: registro de cada arrastre (Documentos/SampledHead/informes)
     void paintOverChildren (juce::Graphics&) override;
     juce::String loadMessage() const { return errorMsg; }   // para las pruebas
     juce::File writeReport (const juce::String& where, const juce::String& what);

@@ -34,7 +34,7 @@ struct Params
     int dens = 60, sync = 40, fid = 60, ratch = 15, dbl = 10, vmin = 60, vmax = 115, glen = 0, rev = 8, pitP = 0, pitR = 5, hum = 0, mut = 0;
     int grid = 16, len = 2, loopBars = 2, swing = 50, pinProb = 100;
     uint32_t pinBars = 0;
-    bool patOn = true, mono = true, follow = true;
+    bool patOn = true, mono = true, follow = false;   // follow apagado: tono original (cambiar el tempo no sube el tono)
     int tune = 0, fine = 0; double vol = 80, pan = 0;
     bool flOn = false; int flType = 0, flF = 70, flQ = 20;      // flType: 0 paso bajo, 1 paso alto
     bool btOn = false; int bit = 8; bool drOn = false; int dr = 30;

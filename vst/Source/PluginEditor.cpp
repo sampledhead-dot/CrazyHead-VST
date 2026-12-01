@@ -332,18 +332,41 @@ void CrazyHeadEditor::chooseFile()
         safe->loadPath (f.getFullPathName(), "buscador");
     });
 }
+void CrazyHeadEditor::dragLog (const juce::String& what, const juce::String& detail)
+{
+    // 1.1.0: aviso del usuario (Ableton Live en Mac, desde el Finder y desde el navegador de Live: no cargaba). Cada arrastre
+    // queda apuntado para saber si el aviso llega al plugin y con qué datos.
+    auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("SampledHead").getChildFile ("informes");
+    if (! dir.createDirectory()) return;
+    auto f = dir.getChildFile ("CrazyHead-VST-arrastres.txt");
+    if (f.getSize() > 200000) f.deleteFile();
+    f.appendText (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H:%M:%S") + " · " + CrazyHeadProcessor::kVersion + " · "
+                  + juce::PluginHostType().getHostDescription() + " " + juce::AudioProcessor::getWrapperTypeDescription (proc.wrapperType)
+                  + " · " + what + ": " + detail.substring (0, 300).replaceCharacters ("\r\n", "  ") + "\n");
+}
 void CrazyHeadEditor::filesDropped (const juce::StringArray& files, int, int)
 {
     dragOver = false; repaint();
+    dragLog ("suelta (archivos)", files.joinIntoString (" | "));
     if (files.isEmpty()) { errorMsg = U ("No ha llegado ning\xc3\xban archivo al soltar"); writeReport ("arrastrar", errorMsg); return; }
     loadPath (files[0], "arrastrar archivo");
 }
 void CrazyHeadEditor::textDropped (const juce::String& text, int, int)
 {
     dragOver = false; repaint();
-    auto t = text.trim().upToFirstOccurrenceOf ("\n", false, false).trim().unquoted();
-    if (t.startsWithIgnoreCase ("file:")) t = juce::URL (t).getLocalFile().getFullPathName();
-    loadPath (t, "arrastrar texto");
+    dragLog ("suelta (texto)", text);
+    // puede llegar una ruta, una URL file:// o varias líneas: se usa la primera que sea un archivo que existe
+    juce::String first;
+    for (auto line : juce::StringArray::fromLines (text))
+    {
+        auto t = line.trim().unquoted();
+        if (t.isEmpty()) continue;
+        if (t.startsWithIgnoreCase ("file:")) t = juce::URL (t).getLocalFile().getFullPathName();
+        else if (t.startsWithChar ('~')) t = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getFullPathName() + t.substring (1);
+        if (first.isEmpty()) first = t;
+        if (juce::File::isAbsolutePath (t) && juce::File (t).existsAsFile()) { loadPath (t, "arrastrar texto"); return; }
+    }
+    loadPath (first, "arrastrar texto");
 }
 void CrazyHeadEditor::loadPath (const juce::String& path, const juce::String& via)
 {
@@ -351,11 +374,13 @@ void CrazyHeadEditor::loadPath (const juce::String& path, const juce::String& vi
     if (! juce::File::isAbsolutePath (path) || ! proc.loadFile (f))
     {
         errorMsg = proc.lastError.isNotEmpty() ? proc.lastError : U ("No se pudo leer ese archivo");
+        dragLog ("no cargado (" + via + ")", errorMsg + " | " + path);
         const auto rep = writeReport (via, errorMsg + " | " + path);
         if (rep != juce::File()) errorMsg << U (" \xc2\xb7 informe en Documentos/SampledHead/informes");
         repaint(); return;
     }
     errorMsg.clear();
+    dragLog ("cargado (" + via + ")", path);
     // compases del loop: el n\xc3\xbamero de compases que deja el tempo m\xc3\xa1s cerca de 110
     const double d = proc.regionEnd() - proc.regionStart(); int best = 2; double bd = 1e9;
     for (int b : { 1, 2, 4, 8 }) { const double bpm = b * 4 * 60.0 / d, e = std::fabs (std::log (bpm / 110.0)); if (e < bd) { bd = e; best = b; } }
