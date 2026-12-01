@@ -1,4 +1,6 @@
 // CrazyHead para Melodee (MPC Sample) · Sampled Head · instrumento CLAP con pantalla propia (melodee_screen.h).
+// 1.1.0 (01-12-2026): vuelta al planteamiento de la 0.2.0 (petición del usuario): todos los mandos del VST en páginas, PULSAR = navegador,
+//   RUEDA = troceado. Golpes fijos en su propia página sin SHIFT. Mandos continuos (no «por pasos»). Azar FX con delay, reverb y pan.
 // 1.0.1 (01-12-2026): la salida se limpia en cada bloque (ruido que crecía sin parar en la MPC al tocar un pad).
 // 1.0.0 (01-12-2026): rehecho desde cero y simplificado. Mismo motor que el VST (../vst/Source/core).
 //  · El loop suena con su TONO ORIGINAL: el tempo de Melodee solo mueve el patrón («Seguir tempo» apagado por defecto).
@@ -25,7 +27,7 @@
 #include <thread>
 #include <vector>
 
-#define CH_VERSION "1.0.1"
+#define CH_VERSION "1.1.0"
 
 namespace {
 
@@ -33,48 +35,126 @@ std::string gPluginPath;            // lo que llega a clap_entry.init
 constexpr double kMaxSeconds = 60;
 
 // ------------------------------------------------------------------------------------------------ parámetros
-enum Pid { DENS, RATCH, SYNC, CHOPS, SENS, BARS, TUNE, FILT, VOL, RAND, DELAY, REVERB, SWING, HUM, FOLLOW, NPARAM };
-struct Def { const char* name; const char* label; double min, max, def; bool stepped; };
+// 1.1.0: como la 0.2.0, todos los mandos del VST (mismos nombres y valores por defecto) + Trozos, Sensibilidad y «Trozo fijo».
+enum Pid { DENS, SYNC, FID, RATCH, DBL, VMIN, VMAX, GLEN, REV, PITP, PITR, HUM, MUT, GRID, LEN, BARS, SWING, PINPROB, PATON, MONO, FOLLOW,
+           TUNE, FINE, VOL, PAN, FLON, FLTYPE, FLF, FLQ, BTON, BIT, DRON, DR, DLON, DLDIV, DLFB, DLMIX, RVMIX, RVSZ,
+           RFXON, RTRIG, RPROB, RAMT, RGLIDE, RBACK, RBYSLICE, RVARY, TGFLT, TGDLY, TGREV, TGBIT, TGDRV, TGPAN, TGGATE,
+           CHOPS, SENS, PINCHOP, NPARAM };
+enum Kind { K_NUM, K_BOOL, K_CHOICE };
+struct Def { const char* key; const char* name; const char* label; double min, max, def; int kind; const char* unit; const char* const* choices; };
+const char* const kGrid[] = { "1/4", "1/8", "1/16", "1/32" };
+const char* const kFlt[] = { "Paso bajo", "Paso alto" };
+const char* const kDly[] = { "1/4", "1/8.", "1/8", "1/16", "1/4T" };
+const char* const kTrig[] = { "Cada golpe", "Cada 1/16", "Cada 1/8", "Cada 1/4", "Cada compás" };
+const char* const kChops[] = { "Auto", "4", "8", "12", "16" };
 const Def kDefs[NPARAM] = {
-    { "Golpes", "GOLPES", 0, 100, 60, true },
-    { "Repeticiones", "REPETIC.", 0, 100, 15, true },
-    { "Síncopa", "SÍNCOPA", 0, 100, 40, true },
-    { "Trozos", "TROZOS", 0, 4, 0, true },              // auto, 4, 8, 12, 16
-    { "Sensibilidad", "SENSIB.", 0, 100, 55, true },
-    { "Compases del loop", "COMPASES", 1, 8, 2, true },
-    { "Tono", "TONO", -12, 12, 0, true },
-    { "Filtro", "FILTRO", 0, 100, 100, true },          // 100 = abierto
-    { "Volumen", "VOLUMEN", 0, 100, 80, true },
-    { "Azar", "AZAR FX", 0, 100, 0, true },
-    { "Delay", "DELAY", 0, 100, 0, true },
-    { "Reverb", "REVERB", 0, 100, 0, true },
-    { "Swing", "SWING", 50, 75, 50, true },
-    { "Humanizar", "HUMANIZ.", 0, 100, 0, true },
-    { "Seguir tempo", "SEGUIR T.", 0, 1, 0, true },
+    { "dens", "Densidad", "DENSIDAD", 0, 100, 60, K_NUM, "%", nullptr },
+    { "sync", "Síncopa", "SÍNCOPA", 0, 100, 40, K_NUM, "%", nullptr },
+    { "fid", "Fidelidad", "FIDELIDAD", 0, 100, 60, K_NUM, "%", nullptr },
+    { "ratch", "Trinados", "TRINADOS", 0, 100, 15, K_NUM, "%", nullptr },
+    { "dbl", "Doble golpe", "DOBLE GOLPE", 0, 100, 10, K_NUM, "%", nullptr },
+    { "vmin", "Vel. mín.", "VEL. MÍN.", 1, 127, 60, K_NUM, "", nullptr },
+    { "vmax", "Vel. máx.", "VEL. MÁX.", 1, 127, 115, K_NUM, "", nullptr },
+    { "glen", "Acortar", "ACORTAR", 0, 100, 0, K_NUM, "%", nullptr },
+    { "rev", "Reverse", "REVERSE", 0, 100, 8, K_NUM, "%", nullptr },
+    { "pitp", "Pitch prob.", "PITCH PROB.", 0, 100, 0, K_NUM, "%", nullptr },
+    { "pitr", "Pitch rango", "PITCH RANGO", 1, 12, 5, K_NUM, "st", nullptr },
+    { "hum", "Humanize ms", "HUMANIZE", 0, 30, 0, K_NUM, "ms", nullptr },
+    { "mut", "Mutación", "MUTACIÓN", 0, 100, 0, K_NUM, "%", nullptr },
+    { "grid", "Rejilla", "REJILLA", 0, 3, 2, K_CHOICE, "", kGrid },
+    { "len", "Compases del patrón", "LARGO PATRÓN", 1, 4, 2, K_NUM, "comp.", nullptr },
+    { "bars", "Compases del loop", "LOOP", 1, 8, 2, K_NUM, "comp.", nullptr },
+    { "swing", "Swing", "SWING", 50, 75, 50, K_NUM, "%", nullptr },
+    { "pinprob", "Prob. fijos", "PROB. FIJOS", 0, 100, 100, K_NUM, "%", nullptr },
+    { "paton", "Patrón", "PATRÓN ON", 0, 1, 1, K_BOOL, "", nullptr },
+    { "mono", "Mono", "MONO", 0, 1, 1, K_BOOL, "", nullptr },
+    { "follow", "Seguir tempo", "SEGUIR TEMPO", 0, 1, 0, K_BOOL, "", nullptr },   // apagado: tono original
+    { "tune", "Tono", "TONO", -12, 12, 0, K_NUM, "st", nullptr },
+    { "fine", "Fino", "FINO", -100, 100, 0, K_NUM, "ct", nullptr },
+    { "vol", "Volumen", "VOLUMEN", 0, 100, 80, K_NUM, "%", nullptr },
+    { "pan", "Pan", "PAN", -100, 100, 0, K_NUM, "", nullptr },
+    { "flon", "Filtro", "FILTRO", 0, 1, 0, K_BOOL, "", nullptr },
+    { "fltype", "Tipo de filtro", "TIPO", 0, 1, 0, K_CHOICE, "", kFlt },
+    { "flf", "Frecuencia", "FRECUENCIA", 0, 100, 70, K_NUM, "%", nullptr },
+    { "flq", "Resonancia", "RESONANCIA", 0, 100, 20, K_NUM, "%", nullptr },
+    { "bton", "Bitcrush", "BITCRUSH", 0, 1, 0, K_BOOL, "", nullptr },
+    { "bit", "Bits", "BITS", 4, 12, 8, K_NUM, "", nullptr },
+    { "dron", "Drive", "DRIVE", 0, 1, 0, K_BOOL, "", nullptr },
+    { "dr", "Cantidad de drive", "CANTIDAD", 0, 100, 30, K_NUM, "%", nullptr },
+    { "dlon", "Delay", "DELAY", 0, 1, 0, K_BOOL, "", nullptr },
+    { "dldiv", "División", "DIVISIÓN", 0, 4, 1, K_CHOICE, "", kDly },
+    { "dlfb", "Realim.", "REALIM.", 0, 70, 40, K_NUM, "%", nullptr },
+    { "dlmix", "Mezcla delay", "MEZCLA", 0, 100, 35, K_NUM, "%", nullptr },
+    { "rvmix", "Reverb", "REVERB", 0, 100, 0, K_NUM, "%", nullptr },
+    { "rvsz", "Tamaño", "TAMAÑO", 0, 100, 50, K_NUM, "%", nullptr },
+    { "rfxon", "Efectos al azar", "AZAR FX", 0, 1, 0, K_BOOL, "", nullptr },
+    { "rtrig", "Dispara", "DISPARA", 0, 4, 0, K_CHOICE, "", kTrig },
+    { "rprob", "Probabilidad", "PROBABILIDAD", 0, 100, 60, K_NUM, "%", nullptr },
+    { "ramt", "Cantidad", "CANTIDAD", 0, 100, 60, K_NUM, "%", nullptr },
+    { "rglide", "Glide", "GLIDE", 0, 100, 40, K_NUM, "%", nullptr },
+    { "rback", "Vuelve", "VUELVE", 0, 1, 1, K_BOOL, "", nullptr },
+    { "rbyslice", "Por chop", "POR CHOP", 0, 1, 1, K_BOOL, "", nullptr },
+    { "rvary", "Varía", "VARÍA", 0, 1, 0, K_BOOL, "", nullptr },
+    { "tgflt", "Azar: filtro", "FILTRO", 0, 1, 1, K_BOOL, "", nullptr },
+    { "tgdly", "Azar: delay", "DELAY", 0, 1, 1, K_BOOL, "", nullptr },
+    { "tgrev", "Azar: reverb", "REVERB", 0, 1, 1, K_BOOL, "", nullptr },
+    { "tgbit", "Azar: bit", "BIT", 0, 1, 0, K_BOOL, "", nullptr },
+    { "tgdrv", "Azar: drive", "DRIVE", 0, 1, 0, K_BOOL, "", nullptr },
+    { "tgpan", "Azar: pan", "PAN", 0, 1, 1, K_BOOL, "", nullptr },
+    { "tggate", "Azar: stutter", "STUTTER", 0, 1, 0, K_BOOL, "", nullptr },
+    { "chops", "Trozos", "TROZOS", 0, 4, 0, K_CHOICE, "", kChops },
+    { "sens", "Sensibilidad", "SENSIBILIDAD", 0, 100, 55, K_NUM, "%", nullptr },
+    { "pinchop", "Trozo del paso fijo", "TROZO", 0, 15, 0, K_NUM, "", nullptr },
 };
 const int kChopN[5] = { 0, 4, 8, 12, 16 };
+// por pasos solo lo que tiene pocos valores: con 0..100 «por pasos» Melodee movía el valor de uno en uno (1.0.x)
+bool stepped (int i) { return kDefs[i].kind != K_NUM || (kDefs[i].max - kDefs[i].min) <= 24; }
 
 std::string valueText (int id, double v)
 {
-    char b[48]; const int i = (int) std::lround (v);
+    const Def& d = kDefs[id]; const int i = (int) std::lround (v);
+    if (d.kind == K_BOOL) return i ? "Sí" : "No";
+    if (d.kind == K_CHOICE) return d.choices[std::clamp (i - (int) d.min, 0, (int) (d.max - d.min))];
+    char b[48];
     switch (id)
     {
-        case CHOPS: return i <= 0 ? "Auto" : std::to_string (kChopN[std::clamp (i, 0, 4)]);
-        case BARS: return std::to_string (i) + (i == 1 ? " compás" : " compases");
-        case TUNE: std::snprintf (b, sizeof b, "%+d st", i); return i == 0 ? "Original" : b;
-        case FILT: return i >= 100 ? "Abierto" : std::to_string (i) + " %";
-        case RAND: case DELAY: case REVERB: return i <= 0 ? "No" : std::to_string (i) + " %";
+        case TUNE: if (! i) return "Original"; std::snprintf (b, sizeof b, "%+d st", i); return b;
+        case FINE: case PAN: if (! i) return "0"; std::snprintf (b, sizeof b, "%+d", i); return b;
         case SWING: return i <= 50 ? "Recto" : std::to_string (i) + " %";
-        case HUM: return i <= 0 ? "No" : std::to_string (i) + " %";
-        case FOLLOW: return i ? "Sí (cambia tono)" : "No (tono orig.)";
-        default: return std::to_string (i) + " %";
+        case HUM: return i <= 0 ? "No" : std::to_string (i) + " ms";
+        case PINCHOP: return std::to_string (i + 1);
+        case LEN: case BARS: return std::to_string (i) + (i == 1 ? " compás" : " comp.");
+        default: break;
     }
+    return std::to_string (i) + (*d.unit ? std::string (" ") + d.unit : std::string());
 }
 
-// páginas: ARCHIVO y cinco de mandos
-enum { PG_FILE, PG_PAT, PG_CHOP, PG_SOUND, PG_FX, PG_GROOVE, NPAGE };
-const char* kPageName[NPAGE] = { "ARCHIVO", "PATRÓN", "TROCEO", "SONIDO", "EFECTOS", "GROOVE" };
-const int kPageParams[NPAGE][3] = { { -1, -1, -1 }, { DENS, RATCH, SYNC }, { CHOPS, SENS, BARS }, { TUNE, FILT, VOL }, { RAND, DELAY, REVERB }, { SWING, HUM, FOLLOW } };
+// páginas de 3 mandos (− / +). La primera: golpes fijos.
+struct Page { const char* name; int p[3]; };
+const Page kPages[] = {
+    { "GOLPES FIJOS", { PINCHOP, PINPROB, -1 } },
+    { "PATRÓN", { DENS, SYNC, RATCH } },
+    { "PATRÓN 2", { DBL, FID, MUT } },
+    { "TROCEO", { CHOPS, SENS, BARS } },
+    { "COMPÁS", { LEN, GRID, PATON } },
+    { "GROOVE", { SWING, HUM, GLEN } },
+    { "VELOCIDAD", { VMIN, VMAX, REV } },
+    { "TONO", { TUNE, FINE, FOLLOW } },
+    { "TONO AL AZAR", { PITP, PITR, -1 } },
+    { "SALIDA", { VOL, PAN, MONO } },
+    { "FILTRO", { FLON, FLTYPE, FLF } },
+    { "FILTRO 2 · BITCRUSH", { FLQ, BTON, BIT } },
+    { "DRIVE", { DRON, DR, -1 } },
+    { "DELAY", { DLON, DLDIV, DLFB } },
+    { "DELAY · REVERB", { DLMIX, RVMIX, RVSZ } },
+    { "AZAR FX", { RFXON, RPROB, RAMT } },
+    { "AZAR FX 2", { RTRIG, RGLIDE, RBACK } },
+    { "AZAR FX 3", { RBYSLICE, RVARY, TGGATE } },
+    { "AZAR FX · A QUÉ", { TGFLT, TGDLY, TGREV } },
+    { "AZAR FX · A QUÉ 2", { TGPAN, TGBIT, TGDRV } },
+};
+constexpr int NPAGE = (int) (sizeof (kPages) / sizeof (kPages[0]));
+constexpr int PG_PIN = 0;
 
 // colores de CrazyHead (los del VST)
 namespace col {
@@ -136,7 +216,8 @@ struct Plug
     std::atomic<bool> rescanWanted { false };
 
     // pantalla (solo el hilo de la pantalla)
-    int page = PG_FILE, sel = 0;
+    int page = 1; std::atomic<int> sel { 0 }; bool browsing = true;   // browsing: navegador abierto (PULSAR lo abre, como en la 0.2.0)
+    double lastPinChop = -1; std::atomic<bool> forceSync { false };   // hilo de audio: último «Trozo» aplicado
     std::vector<Entry> list; int listSel = 0, listTop = 0; std::string folder; bool home = true;
     std::string lastFolder;
     std::string message; uint64_t messageUntil = 0;
@@ -146,7 +227,7 @@ struct Plug
     Plug() { for (int i = 0; i < NPARAM; ++i) val[i].store (kDefs[i].def); for (auto& p : pinsUI) p.store (-1); }
 
     double v (int i) const { return val[i].load (std::memory_order_relaxed); }
-    void setVal (int i, double x) { val[i].store (std::clamp (kDefs[i].stepped ? std::round (x) : x, kDefs[i].min, kDefs[i].max)); }
+    void setVal (int i, double x) { val[i].store (std::clamp (stepped (i) ? std::round (x) : x, kDefs[i].min, kDefs[i].max)); }
 
     void log (const std::string& s)
     {
@@ -253,14 +334,22 @@ struct Plug
     ch::Params snapshot (double bpm) const
     {
         ch::Params q;
-        q.dens = (int) v (DENS); q.ratch = (int) v (RATCH); q.sync = (int) v (SYNC);
-        q.loopBars = (int) v (BARS); q.tune = (int) v (TUNE);
-        q.flOn = v (FILT) < 99.5; q.flF = (int) v (FILT); q.flType = 0;
-        q.vol = v (VOL);
-        q.rOn = v (RAND) > .5; q.rProb = (int) v (RAND);
-        q.dlOn = v (DELAY) > .5; q.dlMix = (int) v (DELAY);
-        q.rv = (int) v (REVERB);
-        q.swing = (int) v (SWING); q.hum = (int) v (HUM); q.follow = v (FOLLOW) > .5;
+        auto I = [this] (int i) { return (int) std::lround (v (i)); };
+        auto B = [this] (int i) { return v (i) > .5; };
+        q.dens = I (DENS); q.sync = I (SYNC); q.fid = I (FID); q.ratch = I (RATCH); q.dbl = I (DBL);
+        q.vmin = I (VMIN); q.vmax = std::max (I (VMAX), q.vmin); q.glen = I (GLEN); q.rev = I (REV);
+        q.pitP = I (PITP); q.pitR = I (PITR); q.hum = I (HUM); q.mut = I (MUT);
+        static const int grids[] = { 4, 8, 16, 32 }; q.grid = grids[I (GRID) & 3];
+        q.len = I (LEN); q.loopBars = I (BARS); q.swing = I (SWING); q.pinProb = I (PINPROB);
+        q.patOn = B (PATON); q.mono = B (MONO); q.follow = B (FOLLOW);
+        q.tune = I (TUNE); q.fine = I (FINE); q.vol = v (VOL); q.pan = v (PAN);
+        q.flOn = B (FLON); q.flType = I (FLTYPE); q.flF = I (FLF); q.flQ = I (FLQ);
+        q.btOn = B (BTON); q.bit = I (BIT); q.drOn = B (DRON); q.dr = I (DR);
+        q.dlOn = B (DLON); q.dlDiv = I (DLDIV); q.dlFb = I (DLFB); q.dlMix = I (DLMIX);
+        q.rv = I (RVMIX); q.rvSz = I (RVSZ);
+        q.rOn = B (RFXON); q.rTrig = I (RTRIG); q.rProb = I (RPROB); q.rAmt = I (RAMT); q.rGlide = I (RGLIDE);
+        q.rBack = B (RBACK); q.rBySlice = B (RBYSLICE); q.rVary = B (RVARY);
+        q.tgFlt = B (TGFLT); q.tgDly = B (TGDLY); q.tgRev = B (TGREV); q.tgBit = B (TGBIT); q.tgDrv = B (TGDRV); q.tgPan = B (TGPAN); q.tgGate = B (TGGATE);
         q.bpm = bpm;
         return q;
     }
@@ -298,6 +387,16 @@ struct Plug
             if (l.owns_lock()) { engine.setLoop (pendingLoop); hasPending.store (false); }
         }
         engine.setParams (snapshot (bpm));
+        // «Trozo» (K1 en GOLPES FIJOS): girarlo fija el paso elegido con ese trozo
+        {
+            const double pc = v (PINCHOP); const int ns = nseg.load();
+            if (lastPinChop < 0 || forceSync.exchange (false)) lastPinChop = pc;
+            else if (pc != lastPinChop)
+            {
+                lastPinChop = pc;
+                if (ns > 0) { const int s = sel.load(); if (s >= 0 && s < 16) { pinsUI[s].store (std::min ((int) pc, ns - 1)); redraw (MELODEE_SCREEN_RUN); } }
+            }
+        }
         for (int k = 0; k < 16; ++k) { const int want = pinsUI[k].load(); if (want != engine.pin (k)) engine.setPin (k, want); }
         if (const uint32_t s = cmdSeed.exchange (0)) { engine.regenerate (true, s); seedShown.store (engine.seed()); }
         if (const uint32_t s = cmdDice.exchange (0)) engine.doDice (s * 2654435761u + 7u);
@@ -373,39 +472,59 @@ struct Plug
         if (e.kind == 2) { if (folder == cardInfo.root || folder == "/") openHome(); else openFolder (e.path); return; }
         if (e.kind == 0 || e.kind == 4) { openFolder (e.path); return; }
         auto j = std::make_unique<Job>(); j->path = e.path; post (std::move (j));
-        lastFolder = folder; page = PG_PAT;
+        lastFolder = folder; browsing = false;
     }
 
     static uint64_t nowMs() { return (uint64_t) std::chrono::duration_cast<std::chrono::milliseconds> (std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
     // ---------------------------------------------------------------- entradas de la pantalla
+    // Controles (como la 0.2.0): PULSAR abre el navegador, RUEDA cambia el troceado, − / + páginas, MUTE patrón nuevo, ERASE dado.
+    // En la página GOLPES FIJOS: RUEDA elige el paso, PULSAR lo fija o lo suelta, K1 elige el trozo (y lo fija).
+    // Nada de SHIFT: Melodee no siempre le pasa SHIFT+rueda al plugin (1.0.x).
     bool input (const melodee_screen_input_t* in)
     {
-        const bool shift = in->shift != 0;
+        if (browsing)
+        {
+            if (list.empty()) openHome();
+            switch (in->kind)
+            {
+                case MELODEE_SCREEN_WHEEL: listSel = std::clamp (listSel + in->value, 0, (int) list.size() - 1); return true;
+                case MELODEE_SCREEN_PUSH: pick(); return true;
+                case MELODEE_SCREEN_STEP:
+                    if (in->value < 0 && ! home) { if (folder == cardInfo.root || folder == "/") openHome(); else openFolder (card::dirOf (folder)); }
+                    else browsing = false;   // + (o − en INICIO): cerrar el navegador
+                    return true;
+                default: break;
+            }
+        }
         switch (in->kind)
         {
-            case MELODEE_SCREEN_STEP:
-                page = (page + in->value + NPAGE) % NPAGE;
-                if (page == PG_FILE && list.empty()) openHome();
-                return true;
+            case MELODEE_SCREEN_STEP: page = (page + in->value + NPAGE) % NPAGE; if (page == PG_PIN) syncPinChop(); return true;
             case MELODEE_SCREEN_MUTE:
                 cmdSeed.store (((uint32_t) std::rand() & 0x3fffffff) | 1u); flash ("Patrón nuevo (los fijos se quedan)"); redraw (MELODEE_SCREEN_RUN); return true;
             case MELODEE_SCREEN_ERASE:
                 cmdDice.store (((uint32_t) std::rand() & 0x3fffffff) | 1u); flash ("Dado: variación del patrón"); redraw (MELODEE_SCREEN_RUN); return true;
             case MELODEE_SCREEN_WHEEL:
-                if (page == PG_FILE)
+                if (page == PG_PIN) { sel = ((sel.load() + in->value) % 17 + 17) % 17; syncPinChop(); return true; }   // 17 = «soltar todos»
                 {
-                    if (list.empty()) openHome();
-                    listSel = std::clamp (listSel + in->value, 0, (int) list.size() - 1); return true;
+                    const int c = std::clamp ((int) std::lround (v (CHOPS)) + (in->value > 0 ? 1 : -1), 0, 4);
+                    setVal (CHOPS, c); rescanWanted = true; if (host) host->request_callback (host);
+                    flash (std::string ("Troceado: ") + kChops[c]);
                 }
-                if (shift) { shiftPin (in->value); return true; }
-                sel = ((sel + in->value) % 16 + 16) % 16; return true;
+                return true;
             case MELODEE_SCREEN_PUSH:
-                if (page == PG_FILE) { if (list.empty()) openHome(); else pick(); return true; }
-                if (shift) { for (auto& p : pinsUI) p.store (-1); flash ("Todos los golpes sueltos"); redraw (MELODEE_SCREEN_RUN); return true; }
-                togglePin(); return true;
+                if (page == PG_PIN) { if (sel.load() == 16) { for (auto& p : pinsUI) p.store (-1); flash ("Todos los golpes sueltos"); redraw (MELODEE_SCREEN_RUN); } else togglePin(); return true; }
+                browsing = true; if (list.empty()) openHome(); return true;
             default: return false;
         }
+    }
+    // el valor de «Trozo» enseña el trozo del paso elegido (así K1 parte de ahí)
+    void syncPinChop()
+    {
+        const int s = sel.load(); if (s < 0 || s >= 16) return;
+        int c = pinsUI[s].load(); if (c < 0) c = std::max (0, chopAt (s));
+        setVal (PINCHOP, c); rescanWanted = true; if (host) host->request_callback (host);
+        forceSync = true;
     }
     void flash (const std::string& s) { message = s; messageUntil = nowMs() + 2500; }
     int chopAt (int step) const { const int d = engine.displayStep (step); return d; }
@@ -413,28 +532,28 @@ struct Plug
     {
         const int ns = nseg.load();
         if (ns <= 0) { flash ("Primero carga un loop (página ARCHIVO)"); return; }
+        const int sel = this->sel.load(); if (sel < 0 || sel >= 16) return;
         if (pinsUI[sel].load() >= 0) { pinsUI[sel].store (-1); flash ("Paso " + std::to_string (sel + 1) + " suelto"); }
         else
         {
             int c = chopAt (sel); if (c < 0 || c >= ns) c = sel % ns;
-            pinsUI[sel].store (c); flash ("Paso " + std::to_string (sel + 1) + " fijo: trozo " + std::to_string (c + 1) + " (SHIFT+rueda cambia)");
+            pinsUI[sel].store (c); flash ("Paso " + std::to_string (sel + 1) + " fijo: trozo " + std::to_string (c + 1) + " (K1 lo cambia)"); syncPinChop();
         }
         redraw (MELODEE_SCREEN_RUN);
     }
-    void shiftPin (int d)
-    {
-        const int ns = nseg.load(); if (ns <= 0) return;
-        int c = pinsUI[sel].load();
-        if (c < 0) { c = chopAt (sel); if (c < 0 || c >= ns) c = 0; else c = ((c + d) % ns + ns) % ns; }
-        else c = ((c + d) % ns + ns) % ns;
-        pinsUI[sel].store (c); flash ("Paso " + std::to_string (sel + 1) + " fijo: trozo " + std::to_string (c + 1));
-        redraw (MELODEE_SCREEN_RUN);
-    }
-
     // ---------------------------------------------------------------- dibujo
     void knob (Canvas& g, int cx, int cy, int id, int16_t pot, bool live)
     {
         const float r = 15, a0 = -2.36f, a1 = 2.36f;
+        if (kDefs[id].kind == K_BOOL)
+        {
+            const bool on = v (id) > .5;
+            g.rrect (cx - 17, cy - 9, 34, 18, 9, on ? col::accent : col::line);
+            g.disc (on ? cx + 8.f : cx - 8.f, (float) cy, 7, on ? col::dark : col::muted);
+            g.textC (f10, cx, cy + r + 3, kDefs[id].label, col::muted);
+            g.textC (f10, cx, cy + r + 16, on ? "Sí" : "No", on ? col::accent : col::muted);
+            return;
+        }
         const double t = (v (id) - kDefs[id].min) / (kDefs[id].max - kDefs[id].min);
         const float at = a0 + (a1 - a0) * (float) t;
         g.disc ((float) cx, (float) cy, r - 3, col::panel2);
@@ -459,7 +578,7 @@ struct Plug
         const bool msg = tnow < messageUntil;
         uint64_t sig = 1469598103934665603ull;
         auto mixh = [&] (uint64_t x) { sig = (sig ^ x) * 1099511628211ull; };
-        mixh ((uint64_t) page); mixh ((uint64_t) sel); mixh ((uint64_t) stepNow.load() + 7); mixh ((uint64_t) listSel); mixh (list.size()); mixh (msg);
+        mixh ((uint64_t) page); mixh ((uint64_t) sel.load()); mixh (browsing); mixh ((uint64_t) stepNow.load() + 7); mixh ((uint64_t) listSel); mixh (list.size()); mixh (msg);
         mixh (std::hash<std::string>() (message)); mixh ((uint64_t) busy.load()); mixh ((uint64_t) nseg.load()); mixh (seedShown.load());
         mixh ((uint64_t) (bpmNow.load() * 10)); mixh ((uint64_t) playing.load()); mixh (fr->colour); mixh (fr->area); mixh (fr->height);
         for (int i = 0; i < NPARAM; ++i) mixh ((uint64_t) (v (i) * 100 + 100000));
@@ -483,10 +602,10 @@ struct Plug
         std::string nm; std::vector<double> mk; std::vector<float> pk; double dur = 0;
         { std::lock_guard<std::mutex> l (srcMx); nm = name; mk = markers; pk = peaks; dur = srcSr > 0 ? srcL.size() / srcSr : 0; }
 
-        if (page == PG_FILE && ! strip) { drawBrowser (g, msg); return true; }
+        if (browsing && ! strip) { drawBrowser (g, msg); return true; }
 
         // nombre y trozos
-        g.text (f10, 8, 28, Canvas::fit (f10, nm.empty() ? "Sin loop · − / + hasta ARCHIVO" : nm, 220), nm.empty() ? col::accent : col::muted);
+        g.text (f10, 8, 28, Canvas::fit (f10, nm.empty() ? "Sin loop · PULSAR para elegir uno" : nm, 220), nm.empty() ? col::accent : col::muted);
         if (! mk.empty()) g.textR (f10, g.w - 8, 28, std::to_string (mk.size()) + " trozos · " + std::to_string ((int) std::lround (v (BARS))) + " comp.", col::muted);
 
         // onda con los trozos
@@ -521,19 +640,26 @@ struct Plug
             if (c >= 0) g.textC (f10, x + (cw - 2) / 2, sy + chh / 2 - 7, std::to_string (c + 1), pin >= 0 ? col::dark : col::text);
             if (pin >= 0) { g.frame (x, sy, cw - 2, chh, col::text, 2); g.fill (x + cw - 8, sy + 2, 4, 4, col::dark); }
             if (cur >= 0 && cur % 16 == i) g.frame (x - 1, sy - 1, cw, chh + 2, 0x3ddc84, 2);
-            if (i == sel && page != PG_FILE) g.fill (x, sy + chh + 2, cw - 2, 3, col::accent);
+            if (i == sel.load() && page == PG_PIN) g.fill (x, sy + chh + 2, cw - 2, 3, col::accent);
             if (i % 4 == 0) g.fill (x, sy - 3, 2, 2, col::muted);
         }
+        if (page == PG_PIN && sel.load() == 16) g.text (f10, 8, sy + chh + 1, "» todos", col::accent);
         if (strip) return true;
 
         // página y mandos
         const int py = sy + chh + 8;
-        std::string title = std::string ("‹  ") + kPageName[page] + "  ›";
+        std::string title = std::string ("‹  ") + kPages[page].name + "  ›";
         if (msg) g.textC (f10, 160, py + 1, Canvas::fit (f10, message, 304), col::accent);
         else g.textC (f13, 160, py, title, col::text);
-        for (int k = 0; k < NPAGE; ++k) g.disc (160 - (NPAGE - 1) * 5 + k * 10.f, (float) py + 19, 2, k == page ? col::accent : col::line);
+        g.textC (f10, 160, py + 15, std::to_string (page + 1) + " / " + std::to_string (NPAGE), col::muted);
         const int ky = py + 42;
-        for (int k = 0; k < 3; ++k) { const int id = kPageParams[page][k]; if (id >= 0) knob (g, 54 + 106 * k, ky, id, fr->pots[k], fr->pots_live[k] != 0); }
+        if (page == PG_PIN)
+        {
+            const int s = sel.load();
+            if (s == 16) g.textR (f10, g.w - 8, ky - 8, "PULSAR: soltar todos", col::accent);
+            else g.text (f10, 228, ky - 14, "RUEDA paso", col::muted), g.text (f10, 228, ky, "PULSAR fijar", col::muted), g.text (f10, 228, ky + 14, "K1 trozo", col::muted);
+        }
+        for (int k = 0; k < 3; ++k) { const int id = kPages[page].p[k]; if (id >= 0) knob (g, 54 + 106 * k, ky, id, fr->pots[k], fr->pots_live[k] != 0); }
         return true;
     }
 
@@ -559,7 +685,7 @@ struct Plug
         if (list.size() > (size_t) rows) { const int th = rows * rh; const int bh = std::max (8, th * rows / (int) list.size()); g.fill (316, y0 + (th - bh) * listTop / std::max (1, (int) list.size() - rows), 2, bh, col::muted); }
         if (msg) g.textC (f10, 160, 200, Canvas::fit (f10, message, 304), col::accent);
         else if (busy.load()) g.textC (f10, 160, 200, "Cargando…", col::accent);
-        else g.textC (f10, 160, 200, "RUEDA elegir · PULSAR abrir · − / + páginas", col::muted);
+        else g.textC (f10, 160, 200, "RUEDA elegir · PULSAR abrir · − atrás · + cerrar", col::muted);
     }
 
     // ---------------------------------------------------------------- estado
@@ -571,7 +697,7 @@ struct Plug
         s += "\nfolder=" + lastFolder + "\npins=";
         for (int k = 0; k < 16; ++k) s += (k ? "," : "") + std::to_string (pinsUI[k].load());
         s += "\nseed=" + std::to_string (seedShown.load()) + "\n";
-        for (int i = 0; i < NPARAM; ++i) { char b[64]; std::snprintf (b, sizeof b, "p%d=%.6f\n", i, v (i)); s += b; }
+        for (int i = 0; i < NPARAM; ++i) { char b[96]; std::snprintf (b, sizeof b, "p.%s=%.6f\n", kDefs[i].key, v (i)); s += b; }
         return s;
     }
     bool load (const std::string& s)
@@ -591,11 +717,11 @@ struct Plug
             else if (k == "folder") lastFolder = x;
             else if (k == "pins") for (double d : nums (x)) j->pins.push_back ((int) d);
             else if (k == "seed") j->seed = (uint32_t) std::strtoul (x.c_str(), nullptr, 10);
-            else if (k.size() > 1 && k[0] == 'p') { const int i = std::atoi (k.c_str() + 1); if (i >= 0 && i < NPARAM) setVal (i, std::atof (x.c_str())); }
+            else if (k.compare (0, 2, "p.") == 0) { for (int i = 0; i < NPARAM; ++i) if (k.compare (2, std::string::npos, kDefs[i].key) == 0) setVal (i, std::atof (x.c_str())); }
         }
         for (int k = 0; k < 16; ++k) pinsUI[k].store (k < (int) j->pins.size() ? j->pins[(size_t) k] : -1);
         if (j->seed) cmdSeed.store (j->seed);
-        if (! j->path.empty()) { page = PG_PAT; post (std::move (j)); }
+        if (! j->path.empty()) { browsing = false; post (std::move (j)); }
         if (hostParams) hostParams->rescan (host, CLAP_PARAM_RESCAN_VALUES);
         return true;
     }
@@ -610,7 +736,7 @@ bool pInfo (const clap_plugin*, uint32_t i, clap_param_info* info)
 {
     if (i >= (uint32_t) NPARAM) return false;
     *info = {}; info->id = i;
-    info->flags = CLAP_PARAM_IS_AUTOMATABLE | (kDefs[i].stepped ? CLAP_PARAM_IS_STEPPED : 0);
+    info->flags = CLAP_PARAM_IS_AUTOMATABLE | (stepped ((int) i) ? CLAP_PARAM_IS_STEPPED : 0);
     std::snprintf (info->name, sizeof info->name, "%s", kDefs[i].name);
     std::snprintf (info->module, sizeof info->module, "%s", "");
     info->min_value = kDefs[i].min; info->max_value = kDefs[i].max; info->default_value = kDefs[i].def;
@@ -669,7 +795,7 @@ bool scInput (const void* p, const melodee_screen_input_t* in) { return of (p).i
 void scControls (const void* p, uint32_t ids[3])
 {
     const auto& s = of (p);
-    for (int k = 0; k < 3; ++k) { const int id = kPageParams[s.page][k]; ids[k] = id >= 0 ? (uint32_t) id : MELODEE_SCREEN_NO_CONTROL; }
+    for (int k = 0; k < 3; ++k) { const int id = s.browsing ? -1 : kPages[s.page].p[k]; ids[k] = id >= 0 ? (uint32_t) id : MELODEE_SCREEN_NO_CONTROL; }
 }
 const melodee_screen_t kScreen { scDraw, scInput, scControls };
 

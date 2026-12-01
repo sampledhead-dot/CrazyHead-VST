@@ -20,13 +20,20 @@ Instrumento CLAP (aarch64) con pantalla propia (`melodee_screen.h`, MIT). Mismo 
   `python3 scripts/build_standalone.py`, subir `C` en `sw.js`.
 - En cada actualización, mirar si hay novedades en keremimo/melodee-sample (SDK de pantalla, notas, transporte).
 
-## Controles
-- − / +: páginas ARCHIVO · PATRÓN (Golpes, Repeticiones, Síncopa) · TROCEO (Trozos, Sensibilidad, Compases) · SONIDO (Tono, Filtro, Volumen)
-  · EFECTOS (Azar FX, Delay, Reverb) · GROOVE (Swing, Humanizar, Seguir tempo). K1–K3 = mandos de la página.
-- Rueda = paso · Pulsar = fijar/soltar · SHIFT+rueda = trozo del paso fijo · SHIFT+pulsar = soltar todos.
+## Controles (1.1.0, como la 0.2.0)
+- PULSAR = navegador (rueda elige, pulsar abre, − sube, + cierra) · RUEDA = troceado (Auto/4/8/12/16) · − / + = 20 páginas · K1–K3.
+- Página 1 GOLPES FIJOS: rueda = paso (17.º = «todos»), pulsar = fijar/soltar, K1 = trozo del paso (girarlo lo fija), K2 = prob. fijos.
 - MUTE = patrón nuevo (los fijos se quedan) · ERASE = dado · Pads A01–A16 = trozos.
+- Nada de SHIFT: Melodee no siempre lo pasa al plugin.
 
 ## Historial
+- **1.1.0** (01-12-2026): el usuario probó la 1.0.1 en la MPC: Azar FX no hacía nada, los efectos iban a todo el loop, SHIFT+rueda
+  no respondía y los mandos iban mal. Pidió volver a la 0.2.0 con los cambios. Como el código de la 0.2.0 se perdió, se rehízo con su
+  manejo: los 54 mandos del VST (mismos nombres y valores) en 20 páginas, PULSAR = navegador, RUEDA = troceado, MUTE/ERASE.
+  Cambios que se quedan: tono original, golpes fijos (página 1: rueda paso, pulsar fijar, K1 trozo, «todos» al final de la fila),
+  salida limpia. Causas: (1) parámetros 0..100 marcados «por pasos» → Melodee los movía de uno en uno; ahora solo son «por pasos»
+  los de ≤ 25 valores; (2) Azar FX solo tocaba el filtro; ahora también delay, reverb y paneo por defecto (como se puede en el VST);
+  (3) Melodee no pasa SHIFT+rueda: nada de SHIFT. Estado por nombre de parámetro (`p.dens=…`).
 - **1.0.1** (01-12-2026): aviso del usuario con vídeo: al tocar un pad empezaba un ruido que crecía sin parar hasta quitar el plugin.
   Causa: el motor SUMA en la salida (en el VST JUCE la limpia antes) y Melodee no limpia el búfer entre bloques. Ahora se limpia en
   cada bloque. La prueba usa búferes sin limpiar, como Melodee (sin el arreglo da pico 9,1 tres segundos después del pad).

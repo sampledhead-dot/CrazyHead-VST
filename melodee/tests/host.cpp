@@ -92,7 +92,7 @@ int main (int argc, char** argv)
     auto* prm = (const clap_plugin_params*) p->get_extension (p, CLAP_EXT_PARAMS);
     auto* np = (const clap_plugin_note_ports*) p->get_extension (p, CLAP_EXT_NOTE_PORTS);
     CHECK (scr && st && prm && np && np->count (p, true) == 1, "extensiones: pantalla, estado, parámetros, notas");
-    double fv = -1; prm->get_value (p, 14, &fv);
+    double fv = -1; prm->get_value (p, 20, &fv);
     CHECK (fv == 0, "«Seguir tempo» apagado por defecto (tono original)");
 
     std::vector<uint32_t> px (320 * 218);
@@ -123,7 +123,9 @@ int main (int argc, char** argv)
     std::this_thread::sleep_for (std::chrono::milliseconds (600)); run.seconds (.1);
     draw ("cargado");
     uint32_t ids[3]; scr->controls (p, ids);
-    CHECK (ids[0] == 0 && ids[1] == 1 && ids[2] == 2, "tras cargar: página PATRÓN (K1 golpes, K2 repeticiones, K3 síncopa)");
+    CHECK (ids[0] == 0 && ids[1] == 1 && ids[2] == 3, "tras cargar: página PATRÓN (K1 densidad, K2 síncopa, K3 trinados)");
+    { clap_param_info inf; prm->get_info (p, 0, &inf); CHECK (! (inf.flags & CLAP_PARAM_IS_STEPPED), "Densidad es continuo (no «por pasos»)"); }
+    CHECK (prm->count (p) == 57, "57 parámetros (los 54 del VST + troceo, sensibilidad y trozo fijo)");
 
     // sonido con el transporte en marcha
     run.outL.clear(); run.outR.clear(); run.playing = true; run.ppq = 0;
@@ -135,8 +137,12 @@ int main (int argc, char** argv)
     draw ("sonando");
 
     // fijar golpes: paso 1 y paso 5 (rueda +4), cambiar el trozo del 5 con SHIFT+rueda
-    in (MELODEE_SCREEN_PUSH, 0);
-    in (MELODEE_SCREEN_WHEEL, 4); in (MELODEE_SCREEN_PUSH, 0); in (MELODEE_SCREEN_WHEEL, 2, true);
+    in (MELODEE_SCREEN_STEP, -1);                     // página GOLPES FIJOS
+    scr->controls (p, ids); CHECK (ids[0] == 56, "GOLPES FIJOS: K1 = trozo");
+    in (MELODEE_SCREEN_PUSH, 0);                      // fija el paso 1
+    in (MELODEE_SCREEN_WHEEL, 4); in (MELODEE_SCREEN_PUSH, 0);   // y el 5
+    run.seconds (.05);
+    { Evs ev; clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = 56; pv.value = 2; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); run.block (512, ev); }
     run.seconds (.1);
     draw ("fijos");
     // estado
@@ -147,7 +153,7 @@ int main (int argc, char** argv)
     const std::string pins = saved.substr (pinsAt + 5, saved.find ('\n', pinsAt) - pinsAt - 5);
     std::printf ("  pins=%s\n", pins.c_str());
     CHECK (pins[0] != '-', "paso 1 fijo");
-    { int k = 0, v5 = -9; size_t q = 0; while (k < 5) { size_t c = pins.find (',', q); if (k == 4) v5 = std::atoi (pins.substr (q, c - q).c_str()); q = c + 1; ++k; } CHECK (v5 >= 0, "paso 5 fijo (con su trozo elegido)"); }
+    { int k = 0, v5 = -9; size_t q = 0; while (k < 5) { size_t c = pins.find (',', q); if (k == 4) v5 = std::atoi (pins.substr (q, c - q).c_str()); q = c + 1; ++k; } CHECK (v5 == 2, "paso 5 fijo con el trozo 3 (girando K1)"); }
     // MUTE = patrón nuevo, los fijos se quedan
     in (MELODEE_SCREEN_MUTE, 0); run.seconds (.1);
     std::string s2; clap_ostream os2 { &s2, os.write }; st->save (p, &os2);
@@ -155,9 +161,9 @@ int main (int argc, char** argv)
     CHECK (s2.find ("seed=") != std::string::npos && s2.substr (s2.find ("seed=")) != saved.substr (saved.find ("seed=")), "MUTE cambia la semilla");
     in (MELODEE_SCREEN_ERASE, 0); run.seconds (.1);
     // SHIFT+pulsar: soltar todos
-    in (MELODEE_SCREEN_PUSH, 0, true); run.seconds (.1);
+    in (MELODEE_SCREEN_WHEEL, 12); in (MELODEE_SCREEN_PUSH, 0); run.seconds (.1);   // al final de la fila: «soltar todos»
     std::string s3; clap_ostream os3 { &s3, os.write }; st->save (p, &os3);
-    CHECK (s3.find ("pins=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1") != std::string::npos, "SHIFT+pulsar suelta todos los golpes");
+    CHECK (s3.find ("pins=-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1") != std::string::npos, "«soltar todos» suelta todos los golpes");
 
     // TONO ORIGINAL: el mismo pad a 90 y a 180 BPM suena igual (el tempo no cambia el tono)
     auto padAt = [&] (double bpm) {
@@ -171,16 +177,20 @@ int main (int argc, char** argv)
     std::printf ("  pad A01 a 90 y a 180 BPM: diferencia %.5f de %.2f\n", diff, en);
     CHECK (en > 1 && diff < en * 1e-4, "pad A01: mismo tono a 90 y a 180 BPM");
     // con «Seguir tempo» encendido sí cambia (para comprobar la prueba)
-    { Evs ev; clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = 14; pv.value = 1; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); run.block (512, ev); }
+    { Evs ev; clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = 20; pv.value = 1; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); run.block (512, ev); }
     const auto c = padAt (180);
     double diff2 = 0; for (size_t i = 0; i < std::min (a.size(), c.size()); ++i) diff2 += std::fabs (a[i] - c[i]);
     CHECK (diff2 > en * .05, "con «Seguir tempo» encendido el tono sí sigue al tempo");
 
     // páginas
-    const char* names[] = { "troceo", "sonido", "efectos", "groove", "archivo", "patron" };
-    for (int k = 0; k < 6; ++k) { in (MELODEE_SCREEN_STEP, 1); draw (names[k]); }
+    for (int k = 0; k < 20; ++k) { char nm[16]; std::snprintf (nm, sizeof nm, "pag%02d", k + 1); draw (nm); in (MELODEE_SCREEN_STEP, 1); }
+    // RUEDA fuera de GOLPES FIJOS: troceado
+    in (MELODEE_SCREEN_STEP, 1); double ch0 = -1; prm->get_value (p, 54, &ch0); in (MELODEE_SCREEN_WHEEL, 1); double ch1 = -1; prm->get_value (p, 54, &ch1);
+    CHECK (ch0 == 0 && ch1 == 1, "RUEDA cambia el troceado (Auto → 4)"); in (MELODEE_SCREEN_WHEEL, -1);
+    // PULSAR abre el navegador y + lo cierra
+    in (MELODEE_SCREEN_PUSH, 0); scr->controls (p, ids); CHECK (ids[0] == MELODEE_SCREEN_NO_CONTROL, "PULSAR abre el navegador"); draw ("navegador"); in (MELODEE_SCREEN_STEP, 1);
     // troceo en 8 iguales por el parámetro (como K1)
-    { Evs ev; clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = 3; pv.value = 2; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); run.block (512, ev); }
+    { Evs ev; clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = 54; pv.value = 2; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); run.block (512, ev); }
     std::this_thread::sleep_for (std::chrono::milliseconds (300)); run.seconds (.1);
     std::string s4; clap_ostream os4 { &s4, os.write }; st->save (p, &os4);
     const auto mk = s4.substr (s4.find ("markers=") + 8, s4.find ('\n', s4.find ("markers=")) - s4.find ("markers=") - 8);
@@ -202,9 +212,18 @@ int main (int argc, char** argv)
     CHECK (s5.find (s4.substr (s4.find ("path="), s4.find ('\n', s4.find ("path=")) - s4.find ("path="))) != std::string::npos && s5.find ("markers=" + mk) != std::string::npos, "estado: loop y trozos vuelven igual");
     q->deactivate (q); q->destroy (q);
 
+    // Azar FX: cambia el sonido golpe a golpe (mismo patrón)
+    auto render = [&] (double rfx) {
+        { Evs ev; clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = 39; pv.value = rfx; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); run.block (512, ev); }
+        run.playing = false; run.seconds (1.5); run.playing = true; run.ppq = 0; run.bpm = 100; run.outL.clear(); run.outR.clear(); run.seconds (4.8); return run.outL; };
+    const auto dry = render (0), wet = render (1), dry2 = render (0);
+    double d1 = 0, d2 = 0, e1 = 0; for (size_t i = 0; i < dry.size(); ++i) { d1 += std::fabs (dry[i] - wet[i]); d2 += std::fabs (dry[i] - dry2[i]); e1 += std::fabs (dry[i]); }
+    std::printf ("  azar FX: diferencia %.1f (sin azar entre dos pasadas: %.1f) de %.1f\n", d1, d2, e1);
+    CHECK (e1 > 1 && d1 > e1 * .1 && d2 < e1 * .01, "Azar FX cambia el sonido de los golpes");
+    writeWav (outDir + "/azar-fx.wav", wet, wet, 48000);
     // CPU
     run.playing = true; run.bpm = 120; run.outL.clear(); run.outR.clear();
-    { Evs ev; for (int id : { 9, 10, 11 }) { clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = (clap_id) id; pv.value = 60; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); } run.block (512, ev); }
+    { Evs ev; for (int id : { 39, 33, 37 }) { clap_event_param_value pv {}; pv.header = { sizeof pv, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_PARAM_VALUE, 0 }; pv.param_id = (clap_id) id; pv.value = 60; pv.note_id = -1; pv.port_index = -1; pv.channel = -1; pv.key = -1; add (ev, pv); } run.block (512, ev); }
     const auto t0 = std::chrono::steady_clock::now(); run.seconds (20);
     const double cpu = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count() / 20 * 100;
     std::printf ("  CPU x86: %.2f %% de un núcleo (azar, delay y reverb encendidos)\n", cpu);
