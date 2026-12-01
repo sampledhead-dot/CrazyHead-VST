@@ -14,6 +14,7 @@ Instrumento CLAP (aarch64) con pantalla propia (`melodee_screen.h`, MIT). Mismo 
 ## Reglas
 - **Tono original por defecto**: «Seguir tempo» apagado. El tempo de Melodee solo mueve el patrón.
 - No tocar el swing por ahora (petición del usuario, 01-12-2026): queda como en el motor.
+- **La salida se limpia antes de `engine.process`** (el motor suma). Los anfitriones no tienen por qué darla a cero.
 - Los loops viejos se liberan en el hilo de trabajo (`keepAlive`), nunca en el de audio.
 - Al publicar: copiar el zip a `SH-apps/melodee/`, cambiar `file`/`v`/`size` en `app.js` y `melodee/plugins.json`,
   `python3 scripts/build_standalone.py`, subir `C` en `sw.js`.
@@ -26,6 +27,9 @@ Instrumento CLAP (aarch64) con pantalla propia (`melodee_screen.h`, MIT). Mismo 
 - MUTE = patrón nuevo (los fijos se quedan) · ERASE = dado · Pads A01–A16 = trozos.
 
 ## Historial
+- **1.0.1** (01-12-2026): aviso del usuario con vídeo: al tocar un pad empezaba un ruido que crecía sin parar hasta quitar el plugin.
+  Causa: el motor SUMA en la salida (en el VST JUCE la limpia antes) y Melodee no limpia el búfer entre bloques. Ahora se limpia en
+  cada bloque. La prueba usa búferes sin limpiar, como Melodee (sin el arreglo da pico 9,1 tres segundos después del pad).
 - **1.0.0** (01-12-2026): rehecho desde cero y simplificado (de 22 páginas a 5 + ARCHIVO). Tono original, golpes fijos,
   compases del loop estimados al cargar (1/2/4/8 con un tempo entre 70 y 160 cerca del de Melodee). Pruebas en x86 correctas;
   CPU x86 < 1 %; dibujo 0,3 ms. **No probado en la MPC** (ni en aarch64: no hay qemu aquí; compila y enlaza GLIBC ≤ 2.35).

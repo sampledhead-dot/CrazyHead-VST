@@ -1,4 +1,5 @@
 // CrazyHead para Melodee (MPC Sample) · Sampled Head · instrumento CLAP con pantalla propia (melodee_screen.h).
+// 1.0.1 (01-12-2026): la salida se limpia en cada bloque (ruido que crecía sin parar en la MPC al tocar un pad).
 // 1.0.0 (01-12-2026): rehecho desde cero y simplificado. Mismo motor que el VST (../vst/Source/core).
 //  · El loop suena con su TONO ORIGINAL: el tempo de Melodee solo mueve el patrón («Seguir tempo» apagado por defecto).
 //  · Golpes fijos (como en la app): rueda = elegir paso, pulsar = fijar/soltar, SHIFT+rueda = qué trozo suena en ese paso.
@@ -24,7 +25,7 @@
 #include <thread>
 #include <vector>
 
-#define CH_VERSION "1.0.0"
+#define CH_VERSION "1.0.1"
 
 namespace {
 
@@ -316,11 +317,14 @@ struct Plug
         if (pr->audio_outputs_count < 1 || ! pr->audio_outputs[0].data32) return CLAP_PROCESS_ERROR;
         float* L = pr->audio_outputs[0].data32[0];
         float* R = pr->audio_outputs[0].channel_count > 1 ? pr->audio_outputs[0].data32[1] : nullptr;
+        // 1.0.1: el motor SUMA en la salida (en el VST JUCE la limpia antes). Melodee no la limpia entre bloques: sin esto, al tocar
+        // un pad el sonido se acumulaba en un ruido que crecía sin parar hasta quitar el plugin.
+        std::fill (L, L + n, 0.0f); if (R) std::fill (R, R + n, 0.0f);
         if (R) engine.process (L, R, (int) n, tpPlaying, tpPpq);
         else
         {
-            float tmp[1024];
-            for (uint32_t o = 0; o < n; o += 1024) { const int m = (int) std::min<uint32_t> (1024, n - o); engine.process (L + o, tmp, m, tpPlaying, tpPpq + o / sr * bpm / 60.0); for (int i = 0; i < m; ++i) L[o + i] = (L[o + i] + tmp[i]) * .5f; }
+            float tmp[1024]; std::fill (tmp, tmp + 1024, 0.0f);
+            for (uint32_t o = 0; o < n; o += 1024) { const int m = (int) std::min<uint32_t> (1024, n - o); std::fill (tmp, tmp + m, 0.0f); engine.process (L + o, tmp, m, tpPlaying, tpPpq + o / sr * bpm / 60.0); for (int i = 0; i < m; ++i) L[o + i] = (L[o + i] + tmp[i]) * .5f; }
         }
         // paso actual para la pantalla
         const int st = tpPlaying ? engine.currentStep() : -1;

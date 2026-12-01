@@ -52,11 +52,13 @@ struct Run
         Evs all; add (all, t); for (auto& x : ev.e) all.e.push_back (x);
         clap_input_events in { &all, evSize, evGet };
         clap_output_events out { nullptr, [] (const clap_output_events*, const clap_event_header*) { return true; } };
-        std::vector<float> L (n), R (n); float* ch[2] = { L.data(), R.data() };
+        // como Melodee: el mismo búfer de un bloque a otro, sin limpiar (con basura al principio)
+        static std::vector<float> L, R; if (L.size() < n) { L.assign (n, .3f); R.assign (n, -.3f); }
+        float* ch[2] = { L.data(), R.data() };
         clap_audio_buffer ob {}; ob.data32 = ch; ob.channel_count = 2;
         clap_process pr {}; pr.steady_time = -1; pr.frames_count = n; pr.audio_outputs = &ob; pr.audio_outputs_count = 1; pr.in_events = &in; pr.out_events = &out;
         p->process (p, &pr);
-        outL.insert (outL.end(), L.begin(), L.end()); outR.insert (outR.end(), R.begin(), R.end());
+        outL.insert (outL.end(), L.begin(), L.begin() + n); outR.insert (outR.end(), R.begin(), R.begin() + n);
         if (playing) ppq += n / sr * bpm / 60.0;
     }
     void seconds (double s) { Evs none; for (int i = 0; i < (int) (s * sr / 512); ++i) block (512, none); }
@@ -163,6 +165,8 @@ int main (int argc, char** argv)
         Evs ev; clap_event_note n {}; n.header = { sizeof n, 0, CLAP_CORE_EVENT_SPACE_ID, CLAP_EVENT_NOTE_ON, 0 }; n.key = 36; n.velocity = 1; n.note_id = -1; n.port_index = 0; n.channel = 0;
         add (ev, n); run.block (512, ev); run.seconds (.4); return run.outL; };
     const auto a = padAt (90), b = padAt (180);
+    { run.outL.clear(); run.seconds (3); float t = 0; for (size_t i = run.outL.size() - 48000; i < run.outL.size(); ++i) t = std::max (t, std::fabs (run.outL[i]));
+      std::printf ("  3 s después del pad (parado): pico %.6f\n", t); CHECK (t < 1e-3, "tras tocar un pad el sonido se apaga (no se acumula)"); }
     double diff = 0, en = 0; for (size_t i = 0; i < std::min (a.size(), b.size()); ++i) { diff += std::fabs (a[i] - b[i]); en += std::fabs (a[i]); }
     std::printf ("  pad A01 a 90 y a 180 BPM: diferencia %.5f de %.2f\n", diff, en);
     CHECK (en > 1 && diff < en * 1e-4, "pad A01: mismo tono a 90 y a 180 BPM");
