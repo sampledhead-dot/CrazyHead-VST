@@ -1,0 +1,2 @@
+Esta carpeta tiene que estar aquí: sirve para que CrazyHead encuentre la tarjeta (Melodee copia el plugin a la memoria
+y enlaza las carpetas que hay a su lado). No guardes tus loops aquí: se sustituye al actualizar el plugin.

@@ -1,0 +1,36 @@
+# CrazyHead para Melodee (MPC Sample) · hoja de proyecto
+
+Instrumento CLAP (aarch64) con pantalla propia (`melodee_screen.h`, MIT). Mismo motor que el VST: `../vst/Source/core`
+(CrazyGen.h + CrazyEngine.h, sin copiar). **El código vive aquí** (antes estaba solo en el entorno de otra conversación y se perdió).
+
+## Estructura
+- `src/plugin.cpp`: CLAP (parámetros, salida estéreo, notas CLAP+MIDI, estado de texto `CHM1`, pantalla), hilo de trabajo (carga y troceo), navegador.
+- `src/wav.h` lector WAV propio · `src/canvas.h` dibujo · `src/fonts.h` (Inter, OFL; `tools/gen_font.py`) · `src/cardpaths.h` busca la tarjeta.
+- `vendor/`: cabeceras CLAP (MIT) y `melodee_screen.h` (MIT).
+- `build.sh`: zig (`pip install ziglang`) → `build/x86_64` y `build/aarch64` (glibc ≤ 2.35, libc++ estática) y `build/CrazyHead-<v>-melodee.zip`.
+- `tests/run.sh`: tarjeta y copia a stage simuladas (enlace `Datos/`), host de prueba x86 (`tests/host.cpp`): sonido, golpes fijos, MUTE/ERASE,
+  tono a 90 y 180 BPM, troceo, estado, CPU y capturas de pantalla (.ppm).
+
+## Reglas
+- **Tono original por defecto**: «Seguir tempo» apagado. El tempo de Melodee solo mueve el patrón.
+- No tocar el swing por ahora (petición del usuario, 01-12-2026): queda como en el motor.
+- Los loops viejos se liberan en el hilo de trabajo (`keepAlive`), nunca en el de audio.
+- Al publicar: copiar el zip a `SH-apps/melodee/`, cambiar `file`/`v`/`size` en `app.js` y `melodee/plugins.json`,
+  `python3 scripts/build_standalone.py`, subir `C` en `sw.js`.
+- En cada actualización, mirar si hay novedades en keremimo/melodee-sample (SDK de pantalla, notas, transporte).
+
+## Controles
+- − / +: páginas ARCHIVO · PATRÓN (Golpes, Repeticiones, Síncopa) · TROCEO (Trozos, Sensibilidad, Compases) · SONIDO (Tono, Filtro, Volumen)
+  · EFECTOS (Azar FX, Delay, Reverb) · GROOVE (Swing, Humanizar, Seguir tempo). K1–K3 = mandos de la página.
+- Rueda = paso · Pulsar = fijar/soltar · SHIFT+rueda = trozo del paso fijo · SHIFT+pulsar = soltar todos.
+- MUTE = patrón nuevo (los fijos se quedan) · ERASE = dado · Pads A01–A16 = trozos.
+
+## Historial
+- **1.0.0** (01-12-2026): rehecho desde cero y simplificado (de 22 páginas a 5 + ARCHIVO). Tono original, golpes fijos,
+  compases del loop estimados al cargar (1/2/4/8 con un tempo entre 70 y 160 cerca del de Melodee). Pruebas en x86 correctas;
+  CPU x86 < 1 %; dibujo 0,3 ms. **No probado en la MPC** (ni en aarch64: no hay qemu aquí; compila y enlaza GLIBC ≤ 2.35).
+- 0.1.0–0.2.0 (27/28-11-2026): primera versión (código perdido).
+
+## Límites
+- Solo WAV (PCM 8/16/24/32 o float), máx. 60 s.
+- Sin transporte en marcha no suena el patrón (los pads sí).

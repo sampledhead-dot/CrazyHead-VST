@@ -1,0 +1,38 @@
+CrazyHead 1.0.0 para Melodee (MPC Sample) — Sampled Head
+Trocea un loop y toca un patrón al azar al tempo de Melodee, con golpes fijos. Mismo motor que el VST.
+
+NOVEDADES 1.0.0 (rehecho y simplificado)
+- El loop suena con su TONO ORIGINAL. El tempo de la secuencia solo mueve el patrón.
+  (Si quieres que el tono siga al tempo: página GROOVE, «Seguir tempo».)
+- GOLPES FIJOS, como en la app: eliges un paso y lo fijas; el azar respeta ese golpe.
+- 5 páginas de 3 mandos y una de ARCHIVO. Menos lío.
+
+INSTALAR
+1. Copia el zip tal cual (sin descomprimir) en la tarjeta: Melodee/Plugins/
+2. Reinicia la MPC Sample.
+
+USAR (es un INSTRUMENTO)
+- Ponlo en una pista de plugin y entra en su pantalla.
+- − / +           cambian de página: ARCHIVO · PATRÓN · TROCEO · SONIDO · EFECTOS · GROOVE
+- K1, K2, K3      los tres mandos de la página.
+- En ARCHIVO:     RUEDA elige, PULSAR abre. INICIO: Tarjeta SD · Melodee Samples · Última carpeta.
+- En las demás:
+    RUEDA          elige un paso (la raya amarilla bajo los 16 pasos)
+    PULSAR         fija / suelta ese paso (queda con marco blanco)
+    SHIFT+RUEDA    cambia qué trozo suena en el paso fijo
+    SHIFT+PULSAR   suelta todos los golpes
+- MUTE  = patrón nuevo (los golpes fijos se quedan)
+- ERASE = dado (variación del patrón)
+- Pads A01-A16 = trozos 1-16 (suenan aunque esté parado).
+- Con PLAY suena el patrón al tempo de la canción.
+
+PÁGINAS
+- PATRÓN:  Golpes (cuántos) · Repeticiones (redobles) · Síncopa
+- TROCEO:  Trozos (Auto, 4, 8, 12, 16) · Sensibilidad (Auto) · Compases del loop
+- SONIDO:  Tono · Filtro · Volumen
+- EFECTOS: Azar FX · Delay · Reverb
+- GROOVE:  Swing · Humanizar · Seguir tempo
+Al guardar el proyecto se guardan el loop, los trozos, los golpes fijos, la semilla y los mandos.
+
+SI ALGO NO VA
+- En Melodee/Plugins/CrazyHead/ queda registro.txt (tarjeta encontrada, loops cargados y errores). Mándalo.
